@@ -1,0 +1,4 @@
+# Development status
+Candidate version 0.0.0.1-alpha, consumer versionCode 53. Two builds from the candidate source produced matching non-signature APK members; whole APK bytes differed. The signed candidate and Code52 signing continuity were verified. Historical ECG accepted-sample replay is complete with the qualifications in DATA_INTEGRITY_REPORT.md. Physical-device acceptance and owner publication authorization remain pending. The existing private repository history contains an internal network address and must not simply be made public; use a clean public repository or separately authorized history sanitization.
+
+Host tests exercised the thermometer wait policy, synthetic identity and History storage, and archive lifecycle. They do not prove BLE operation on hardware, physical accuracy, or a full end-to-end export. See FEATURE_VERIFICATION_MATRIX.md.

@@ -1,0 +1,1 @@
+package org.qardiocore.lab;import java.io.File;public class Session {static boolean held;static boolean claimDirectoryArchive(File f){if(held)return false;held=true;return true;}static void releaseDirectoryArchive(File f){held=false;}}

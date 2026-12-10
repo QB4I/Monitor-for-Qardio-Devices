@@ -1,0 +1,20 @@
+package org.qardiocore.lab;
+import java.io.*;import java.util.*;import java.util.zip.*;
+/** Read immutable session journals from loose live data or the finalized canonical ZIP. */
+public final class RecordingFiles {
+ private static final Set<String> MEMBERS=new HashSet<>(Arrays.asList("events.jsonl","envelopes.jsonl","samples.jsonl","samples.qchunk","sensor-observations.jsonl","sensor-envelopes.jsonl"));
+ private static File archive(File dir)throws IOException{File d=dir.getCanonicalFile();if(dir.getParentFile()==null||!d.equals(new File(dir.getParentFile().getCanonicalFile(),dir.getName()).getAbsoluteFile()))throw new IOException("Invalid recording directory");if(!d.getName().matches("[0-9a-fA-F-]{36}"))return null;return new File(d,"qardiocore-lab-"+d.getName()+".zip");}
+ private static boolean canonical(File dir,String name)throws IOException{File marker=new File(dir,"canonical-compaction.json");if(!marker.exists())return false;return CanonicalSession.includes(dir,name);}
+ private static void check(String name)throws IOException{if(!MEMBERS.contains(name))throw new IOException("Unsupported immutable journal");}
+ public static boolean exists(File dir,String name)throws IOException{check(name);File f=new File(dir,name);if(!canonical(dir,name)&&f.isFile())return true;File z=archive(dir);if(z==null||!z.isFile())return false;try(ZipFile zip=new ZipFile(z)){return zip.getEntry(name)!=null;}}
+ public static long length(File dir,String name)throws IOException{check(name);File f=new File(dir,name);if(!canonical(dir,name)&&f.isFile())return f.length();File z=archive(dir);if(z==null||!z.isFile())throw new FileNotFoundException(name);try(ZipFile zip=new ZipFile(z)){ZipEntry e=zip.getEntry(name);if(e==null||e.getSize()<0)throw new FileNotFoundException(name);return e.getSize();}}
+ public static InputStream open(File dir,String name)throws IOException{check(name);File f=new File(dir,name);if(!canonical(dir,name)&&f.isFile())return new FileInputStream(f);File z=archive(dir);if(z==null||!z.isFile())throw new FileNotFoundException(name);ZipFile zip=new ZipFile(z);try{ZipEntry e=zip.getEntry(name);if(e==null||e.isDirectory())throw new FileNotFoundException(name);InputStream in=zip.getInputStream(e);return new FilterInputStream(in){public void close()throws IOException{try{super.close();}finally{zip.close();}}};}catch(IOException|RuntimeException ex){zip.close();throw ex;}}
+ public static long modified(File dir,String name)throws IOException{check(name);File f=new File(dir,name);if(!canonical(dir,name)&&f.isFile())return f.lastModified();File z=archive(dir);if(z==null||!z.isFile())throw new FileNotFoundException(name);return z.lastModified();}
+ public static String reference(File f)throws IOException{File dir=f.getParentFile();String name=f.getName();check(name);File z=archive(dir);if(canonical(dir,name))return "zip:"+z.toURI().toASCIIString()+"!/"+name;if(z!=null&&z.isFile()&&f.isFile()&&ArchiveIntegrity.healthy(z,ArchiveIntegrity.Kind.RECORDING)){try(ZipFile zip=new ZipFile(z)){ZipEntry e=zip.getEntry(name);if(e!=null&&!e.isDirectory()&&e.getSize()==f.length()&&digest(new FileInputStream(f)).equals(digest(zip.getInputStream(e))))return "zip:"+z.toURI().toASCIIString()+"!/"+name;}}return f.getAbsolutePath();}
+ private static String digest(InputStream source)throws IOException{try(InputStream in=source){java.security.MessageDigest d=java.security.MessageDigest.getInstance("SHA-256");byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)d.update(b,0,n);return Protocol.hex(d.digest());}catch(java.security.NoSuchAlgorithmException e){throw new IOException(e);}}
+ public static boolean exists(File f)throws IOException{return exists(f.getParentFile(),f.getName());}
+ public static InputStream open(File f)throws IOException{return open(f.getParentFile(),f.getName());}
+ public static long length(File f)throws IOException{return length(f.getParentFile(),f.getName());}
+ public static long modified(File f)throws IOException{return modified(f.getParentFile(),f.getName());}
+ private RecordingFiles(){}
+}

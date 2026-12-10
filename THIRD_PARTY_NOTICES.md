@@ -1,0 +1,2 @@
+# Third-party notices
+Application source is AGPL-3.0-only; see LICENSE. Android SDK/platform and Java toolchains are external dependencies under their respective licenses and are not bundled. The separately supplied org.json test dependency retains its own license. The optional AAB toolchain requires separately obtained bundletool and AAPT2 under their respective licenses; see build-aab.py. No original Qardio application, private signing key or private recordings are intended to be distributed. A final dependency and corresponding-source audit is pending.

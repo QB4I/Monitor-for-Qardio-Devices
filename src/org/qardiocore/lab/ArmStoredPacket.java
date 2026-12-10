@@ -1,0 +1,7 @@
+package org.qardiocore.lab;
+import org.json.*;import java.util.*;
+/** Explicit offline MeasurementParser2 format only; not an automatic packet classifier or history command. */
+public final class ArmStoredPacket {
+ public static JSONObject decode(byte[] input)throws Exception{if(input==null||input.length<4||input.length>4096)throw new IllegalArgumentException("Stored-packet header/size");byte[] b=input.clone();JSONArray groups=new JSONArray();int count=(b.length-4)/4;for(int i=0;i<count;i++){int offset=4+4*i;boolean invalid=(b[offset]&255)==255;JSONArray raw=new JSONArray(),original=new JSONArray();for(int j=0;j<4;j++){raw.put(b[offset+j]&255);original.put(invalid?0:b[offset+j]&255);}groups.put(new JSONObject().put("group_index",i).put("raw_four_u8",raw).put("original_returned_fields",original).put("invalid_first_byte_255",invalid).put("timestamp",JSONObject.NULL).put("units","UNASSIGNED"));}return new JSONObject().put("parser_id","arm-measurementparser2-offline-1").put("format_selection","EXPLICIT_OPERATOR_SELECTION_NOT_DEVICE_CLASSIFICATION").put("raw_hex",Protocol.hex(b)).put("header_raw_hex",Protocol.hex(Arrays.copyOf(b,4))).put("original_header_byte3",b[3]&255).put("groups",groups).put("trailing_raw_hex",Protocol.hex(Arrays.copyOfRange(b,4+count*4,b.length))).put("status",(b.length-4)%4==0?"DECODED_RAW_ORIGINAL_FIELDS":"TRUNCATED_GROUP_TAIL_RETAINED").put("history_completeness","UNKNOWN").put("physical_validation",false);}
+ private ArmStoredPacket(){}
+}

@@ -1,0 +1,24 @@
+package org.qardiocore.lab;
+
+import android.app.*;
+import android.content.*;
+import android.net.Uri;
+import android.os.*;
+import android.provider.DocumentsContract;
+import android.widget.*;
+import java.io.*;
+import java.util.concurrent.*;
+
+/** One explicit user-initiated export, prepared and saved off the UI thread. */
+public final class UnifiedExportActivity extends Activity {
+ private final ExecutorService worker=Executors.newSingleThreadExecutor();
+ private final Handler main=new Handler(Looper.getMainLooper());
+ private TextView status;private Button button;private File archive;private boolean busy,saving;
+ public void onCreate(Bundle state){super.onCreate(state);ConsumerDeviceStyle ui=new ConsumerDeviceStyle(this);LinearLayout layout=ui.root();ui.text(layout,"Export completed device logs",28,true);status=ui.text(layout,"Includes the latest finalized Core recording, overlapping completed device logs, full typed History and recovery evidence. This contains health data and device identities. Disconnect devices, wait one minute after saving, then choose a private location.",16,false);button=ui.button(layout,"Prepare export",this::prepare);ui.button(layout,"Back",this::finish);if(state!=null){String path=state.getString("pending_archive");if(path!=null)try{File f=new File(path).getCanonicalFile(),cache=getCacheDir().getCanonicalFile();if((UnifiedExportFiles.restore(getCacheDir(),f)||cache.equals(f.getParentFile())&&f.getName().matches("unified-device-[0-9a-fA-F-]{36}[.]zip")&&f.isFile())){archive=f;busy=true;button.setEnabled(false);show("Choose a destination for the prepared export.");}}catch(IOException ignored){show("Prepared export is unavailable. Prepare it again.");}}try{UnifiedExportFiles.cleanupStale(getCacheDir());}catch(IOException ignored){/* Preserve anything not demonstrably owned. */}}
+ private void discardPrepared(File file){if(UnifiedExportFiles.discard(getCacheDir(),file))return;try{File f=file.getCanonicalFile(),cache=getCacheDir().getCanonicalFile();if(cache.equals(f.getParentFile())&&f.equals(file.getAbsoluteFile())&&f.getName().matches("unified-device-[0-9a-fA-F-]{36}[.]zip"))f.delete();}catch(IOException ignored){}}
+ private void show(String text){if(!isFinishing()&&!isDestroyed())status.setText(text);}
+ private void prepare(){if(busy)return;busy=true;button.setEnabled(false);show("Preparing export. Original recordings remain unchanged.");worker.execute(()->{try{File f=UnifiedDeviceExport.create(getApplicationContext());main.post(()->{if(isFinishing()||isDestroyed()){discardPrepared(f);return;}archive=f;try{startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip").putExtra(Intent.EXTRA_TITLE,"qardio-unified-"+System.currentTimeMillis()+".zip"),781);}catch(Exception e){discardPrepared(f);archive=null;busy=false;button.setEnabled(true);show("File picker unavailable. Originals remain unchanged.");}});}catch(Exception e){main.post(()->{busy=false;button.setEnabled(true);show("Export preparation failed: "+e.getMessage()+" Originals remain unchanged.");});}});}
+ protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request!=781)return;if(result!=RESULT_OK||data==null||data.getData()==null||archive==null){if(archive!=null)discardPrepared(archive);archive=null;busy=false;button.setEnabled(true);show("Save cancelled. Originals remain unchanged.");return;}Uri destination=data.getData();File source=archive;saving=true;worker.execute(()->{String error=null;boolean partial=false;try(InputStream in=new FileInputStream(source);OutputStream out=getContentResolver().openOutputStream(destination,"wt")){if(out==null)throw new IOException("Destination unavailable");byte[] buf=new byte[65536];long copied=0;int n;while((n=in.read(buf))!=-1){out.write(buf,0,n);copied+=n;}out.flush();if(copied!=source.length())throw new IOException("Prepared archive changed");}catch(Exception e){error=e.getMessage();try{partial=!DocumentsContract.isDocumentUri(this,destination)||!DocumentsContract.deleteDocument(getContentResolver(),destination);}catch(Exception ignored){partial=true;}}discardPrepared(source);final String message=error==null?"Unified export saved. Originals remain unchanged.":"Save failed: "+error+". Originals remain unchanged."+(partial?" A partial file may remain at the chosen location.":"");main.post(()->{archive=null;busy=false;if(!isFinishing()&&!isDestroyed()){button.setEnabled(true);show(message);}});});}
+ protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);if(archive!=null&&!saving)state.putString("pending_archive",archive.getAbsolutePath());}
+ protected void onDestroy(){if(isFinishing()&&!saving&&archive!=null)discardPrepared(archive);super.onDestroy();worker.shutdown();}
+}

@@ -1,0 +1,32 @@
+package org.qardiocore.lab;
+import java.io.*;import java.util.*;import java.util.zip.*;import org.json.*;
+/** Pure streaming archive integrity boundary. Derived caches never mutate original archives. */
+public final class ArchiveIntegrity {
+ public enum Kind {RECORDING,RECOVERY}
+ public interface Cancellation {boolean cancelled();}
+ private static final long DEFAULT_LIMIT=48L*1024*1024*1024;
+ private static String[] members(Kind kind){return kind==Kind.RECOVERY?new String[]{"recovery-manifest.json","timeline.jsonl","timeline.bin","classified-history.jsonl","original-live.zip"}:new String[]{"metadata.json","events.jsonl","envelopes.jsonl","summary.json"};}
+ public static void verify(File zip,Kind kind,Cancellation cancel,long maxBytes)throws IOException {
+  Set<String> required=new HashSet<>(Arrays.asList(members(kind))),seen=new HashSet<>();long total=0;int entries=0;
+  try(ZipFile archive=new ZipFile(zip)){if(archive.size()<required.size())throw new IOException("Recording archive is incomplete");Enumeration<? extends ZipEntry> all=archive.entries();byte[] buffer=new byte[65536];while(all.hasMoreElements()){ZipEntry entry=all.nextElement();if(++entries>256)throw new IOException("Too many archive members");String name=entry.getName();if(entry.isDirectory()||name.startsWith("/")||name.contains("..")||name.indexOf('\\')>=0||!seen.add(name))throw new IOException("Invalid archive member");long member=0;CRC32 crc=new CRC32();try(InputStream in=archive.getInputStream(entry)){int n;while((n=in.read(buffer))!=-1){member+=n;total+=n;if(member>Math.min(16L*1024*1024*1024,maxBytes)||total>maxBytes)throw new IOException("Archive validation size limit");check(cancel);crc.update(buffer,0,n);}}if(member!=entry.getSize()||crc.getValue()!=entry.getCrc())throw new IOException("Recording data integrity check failed");if(kind==Kind.RECOVERY&&required.contains(name)&&!name.equals("original-live.zip")){File sibling=new File(zip.getParentFile(),name);if(!sibling.isFile()||sibling.length()!=member||crcFile(sibling,cancel)!=crc.getValue())throw new IOException("Recovered view data differ from preserved archive");}required.remove(name);}}
+  if(!required.isEmpty())throw new IOException("Required recording data are missing");
+  if(kind==Kind.RECORDING){boolean legacy=seen.contains("samples.jsonl"),chunk=seen.contains("samples.qchunk");if(legacy==chunk)throw new IOException("Missing or ambiguous recording sample data");if(chunk)try(ZipFile archive=new ZipFile(zip);InputStream encoded=archive.getInputStream(archive.getEntry("samples.qchunk"))){RecordingSampleReader.verify(new FilterInputStream(encoded){public int read(byte[] b,int off,int len)throws IOException{check(cancel);return super.read(b,off,len);}public int read()throws IOException{check(cancel);return super.read();}},maxBytes);}}
+ }
+ private static void check(Cancellation cancel)throws InterruptedIOException{if(Thread.currentThread().isInterrupted()||cancel!=null&&cancel.cancelled())throw new InterruptedIOException("Archive check cancelled");}
+ private static long crcFile(File file,Cancellation cancel)throws IOException{CRC32 crc=new CRC32();byte[] buffer=new byte[65536];try(InputStream in=new FileInputStream(file)){int n;while((n=in.read(buffer))!=-1){check(cancel);crc.update(buffer,0,n);}}return crc.getValue();}
+ public static void verifyAndCache(File zip,Kind kind,Cancellation cancel,long limit)throws IOException{verify(zip,kind,cancel,limit);try{cache(zip,kind,true);}catch(IOException optionalCacheFailure){}}
+ public static boolean healthy(File zip,Kind kind){if(cached(zip,kind))return true;try{verifyAndCache(zip,kind,null,DEFAULT_LIMIT);return true;}catch(IOException invalid){try{cache(zip,kind,false);}catch(IOException ignored){}return false;}}
+ public static boolean cached(File zip,Kind kind){try{JSONObject o=json(new File(zip.getParentFile(),"archive-integrity.json"));if(o.optInt("schema_version")!=1||!o.optBoolean("crc_checked")||!o.optString("archive_kind","RECORDING").equals(kind.name())||!o.optString("archive_name").equals(zip.getName())||o.optLong("bytes")!=zip.length()||o.optLong("modified")!=zip.lastModified())return false;if(kind==Kind.RECOVERY){JSONArray data=o.optJSONArray("derived_files");if(data==null||data.length()!=4)return false;Set<String> names=new HashSet<>();for(int i=0;i<data.length();i++){JSONObject f=data.getJSONObject(i);String name=f.getString("name");if(!Arrays.asList(members(kind)).contains(name)||name.equals("original-live.zip")||!names.add(name))return false;File sibling=new File(zip.getParentFile(),name);if(!sibling.isFile()||sibling.length()!=f.getLong("bytes")||sibling.lastModified()!=f.getLong("modified"))return false;}}return true;}catch(Exception invalid){return false;}}
+ private static void cache(File zip,Kind kind,boolean valid)throws IOException{
+  File owner=zip.getParentFile();if(!Session.beginDirectoryMutation(owner))throw new IOException("Recording is being archived or recovered");
+  try{
+   try{
+    JSONObject o=new JSONObject();o.put("schema_version",1);o.put("archive_kind",kind.name());o.put("archive_name",zip.getName());o.put("bytes",zip.length());o.put("modified",zip.lastModified());o.put("crc_checked",valid);o.put("validation_error",!valid);o.put("checked_wall_ms",System.currentTimeMillis());
+    if(kind==Kind.RECOVERY&&valid){JSONArray files=new JSONArray();for(String name:members(kind)){if(name.equals("original-live.zip"))continue;File file=new File(zip.getParentFile(),name);files.put(new JSONObject().put("name",name).put("bytes",file.length()).put("modified",file.lastModified()));}o.put("derived_files",files);}
+    File cache=new File(zip.getParentFile(),"archive-integrity.json"),temp=new File(cache.getPath()+".tmp");try(FileOutputStream out=new FileOutputStream(temp)){out.write(o.toString().getBytes("UTF-8"));out.getFD().sync();}if(!temp.renameTo(cache))throw new IOException("Cannot save archive verification");
+   }catch(JSONException e){throw new IOException(e);}
+  }finally{Session.endDirectoryMutation(owner);}
+ }
+ private static JSONObject json(File file)throws Exception{if(!file.isFile()||file.length()>1000000)throw new IOException("Invalid integrity cache");try(InputStream in=new FileInputStream(file);ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] buffer=new byte[4096];int n;while((n=in.read(buffer))!=-1)out.write(buffer,0,n);return new JSONObject(out.toString("UTF-8"));}}
+ private ArchiveIntegrity(){}
+}

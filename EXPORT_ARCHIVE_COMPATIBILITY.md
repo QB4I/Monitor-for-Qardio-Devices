@@ -1,0 +1,5 @@
+# Export and archive compatibility
+
+Legacy samples.jsonl and new samples.qchunk recordings are detected by name; ambiguous archives containing both are rejected. Archive integrity and safe import verify qchunk block/decoded bounds; original archive entries and sidecars are compared as physical bytes. Synthetic host coverage passed compressed archive waveform and gap display, portable ZIP verification, selected import and repeated deduplication, plus failed export preserving the source followed by verified pruning. Existing legacy archive lifecycle, ZIP safety and import tests pass.
+
+Opening a ZIP waveform streams from archive entries without full import, but distant compressed windows currently require sequential scanning. New-format Android document-provider and complete multi-provider flow need actual emulator confirmation; no claim is made for cloud/NAS providers or old external app versions understanding qchunk. Export & Free Space continues to use verified receipt-gated pruning and is subject to provider verification limitations. Recording caches are disposable but a complete cache cleanup UI is not established.

@@ -1,0 +1,13 @@
+package org.qardiocore.lab;
+import java.io.*;import java.util.*;
+/** Only disposable, application-generated viewer indexes. All other cache files are excluded. */
+public final class DisposableCache {
+ private static final String[] DIRS={"viewer-v2","viewer-v3","viewer-v4"};
+ private static final String NAME="[0-9a-fA-F-]{36}\\.(bin|json|partial|bin\\.overview-v1\\.(bin|json|bin\\.partial))";
+ public static final class Result {public long bytesRemoved,freeBefore,freeAfter;public int filesRemoved,skipped;public String error="";}
+ private static File[] files(File root,String version)throws IOException{File dir=new File(root,version);if(!dir.exists())return new File[0];if(!dir.getCanonicalFile().equals(dir.getAbsoluteFile())||!dir.isDirectory())throw new IOException("Invalid viewer cache directory");File[] list=dir.listFiles();if(list==null)throw new IOException("Viewer cache unavailable");return list;}
+ private static boolean eligible(File f)throws IOException{if(!f.getName().matches(NAME))return false;if(!f.getCanonicalFile().equals(f.getAbsoluteFile())||!f.isFile())throw new IOException("Invalid viewer cache entry");return true;}
+ public static long estimate(File files,File cache)throws IOException{try(CacheLease.Token lease=CacheLease.acquireCleanup()){File root=cache.getCanonicalFile(),sessions=new File(files.getCanonicalFile(),"sessions");long bytes=0;for(String version:DIRS)for(File f:files(root,version))if(eligible(f)){File session=new File(sessions,f.getName().substring(0,36));if(!Session.claimDirectoryArchive(session))continue;try{long n=f.length();if(bytes>Long.MAX_VALUE-n)throw new IOException("Size overflow");bytes+=n;}finally{Session.releaseDirectoryArchive(session);}}return bytes;}}
+ public static Result clear(File files,File cache)throws IOException{try(CacheLease.Token lease=CacheLease.acquireCleanup()){File root=cache.getCanonicalFile(),sessions=new File(files.getCanonicalFile(),"sessions");Result result=new Result();result.freeBefore=root.getUsableSpace();try{for(String version:DIRS)for(File f:files(root,version)){if(!eligible(f))continue;String id=f.getName().substring(0,36);File session=new File(sessions,id);if(!Session.claimDirectoryArchive(session)){result.skipped++;continue;}try{if(!f.exists())continue;if(!eligible(f))throw new IOException("Cache entry changed");long size=f.length();if(!f.delete())throw new IOException("Could not remove a derived cache file");result.bytesRemoved+=size;result.filesRemoved++;}finally{Session.releaseDirectoryArchive(session);}}}catch(IOException failure){result.error=failure.getMessage();}finally{result.freeAfter=root.getUsableSpace();}return result;}}
+ private DisposableCache(){}
+}

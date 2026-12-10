@@ -1,0 +1,46 @@
+# Build outputs, local tools, credentials and sensitive user data
+/build/
+/artifacts/
+/release-final/
+/release-tools/
+/tools/
+/tmp/
+/signing/
+/captures/
+/research/
+/evidence/
+/visual-evidence/
+*.apk
+*.aab
+*.dex
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+password.txt
+.env
+.env.*
+local.properties
+*.log
+*.db
+*.sqlite
+*.sqlite3
+__pycache__/
+*.py[cod]
+.gradle/
+.idea/
+*.iml
+.DS_Store
+# Archives are sensitive by default; only the synthetic adversarial fixtures are allowed.
+*.zip
+!tests/archive_lifecycle/fixtures/lead-zip-crosscheck/*.zip
+!tests/archive_lifecycle/fixtures/lead-zip-crosscheck/adversarial/*.zip
+# Local recordings and phone-transfer directories
+/recordings/
+/sessions/
+/exports/
+/backups/
+/phone-exports/
+/private-data/
