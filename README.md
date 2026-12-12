@@ -19,6 +19,12 @@ A working chest strap can outlast the software it came with. This independent pr
 5. Tap **Start recording** when ready. Check the waveform and contact indicator. To finish, tap **Stop**, confirm, and wait for the save confirmation.
 6. In **History → ECG recording library**, open a recording, drag or pinch to explore it, or export a copy. Keep independent backups. [Archive and import guide](docs/archives.md)
 
+## Inside the app
+
+Earlier alpha emulator captures, from left to right: device selection, History and optional support.
+
+<img src="docs/images/add-device-api35-dark.png" width="30%" alt="Device selection in dark mode"> <img src="docs/images/history-api23-light.png" width="30%" alt="History and archive library"> <img src="docs/images/support-api23-light.png" width="30%" alt="Optional project support">
+
 ## What works in the alpha
 
 | Feature | What to expect |
